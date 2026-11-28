@@ -25,6 +25,38 @@ local reo, state, util
 
 M.SCENARIOS = {}
 
+-- A real engine failure. X-Plane's failure datarefs are an enum: 0 = working and 6 =
+-- failed now (Laminar's own scripts test == 6). rel_engfai<N> is "Engine Failure -
+-- engine N loss of power without smoke", counting engines from 0. X-Plane holds the
+-- failure itself, so nothing needs enforcing; it only has to be let go again.
+local FAILED_NOW = 6
+
+local function engfai_name(engine)
+    return "sim/operation/failures/rel_engfai" .. string.format("%d", engine)
+end
+
+-- Lets go of a real engine failure this script set, if one is outstanding. The engine
+-- is NOT restarted: relighting it is the pilot's job. Safe to call at any time: it
+-- does nothing when no failure is held, so every path that ends or replaces a
+-- failure (clear, disable, redeal, new flight, a script reload) can simply call it.
+-- state.dead_engine is also saved in the deck state file, which is what lets a
+-- reloaded script find and release a failure its predecessor left behind.
+function M.release_dead()
+    local engine = state.dead_engine
+    if engine == nil then return false end
+    state.dead_engine = nil
+    local ok, err = pcall(set, engfai_name(engine), 0)
+    if ok then
+        logMsg(string.format(
+            "Random Engine Failure: engine %d failure released (it stays stopped until you restart it).",
+            engine + 1))
+    else
+        logMsg(string.format("Random Engine Failure: WARNING could not release the engine %d failure (%s).",
+            engine + 1, tostring(err)))
+    end
+    return true
+end
+
 M.SCENARIOS["engine_out"] = {
     id = "engine_out",
     label = "Partial/total power loss",
@@ -37,7 +69,14 @@ M.SCENARIOS["engine_out"] = {
     -- been drawn; the band it names is clamped into the configured reduction
     -- range so the config still governs how bad things can get.
     arm = function(ev)
-        ev.engine = math.random(0, (NUM_ENGINES or 1) - 1)
+        -- The panel can pin the failure to one engine (1-based; 0 = random). A pin
+        -- the aircraft cannot honour, such as engine 2 on a single, is ignored.
+        local pin = state.pref_engine or 0
+        if pin >= 1 and pin <= (NUM_ENGINES or 1) then
+            ev.engine = pin - 1
+        else
+            ev.engine = math.random(0, (NUM_ENGINES or 1) - 1)
+        end
 
         local band = reo.deck.SEVERITY_BANDS[ev.severity]
         local cfg = reo.cfg
@@ -56,6 +95,31 @@ M.SCENARIOS["engine_out"] = {
     fire = function(ev)
         THROTTLE_OVERRIDE = 1
         state.clamp_logged = false
+
+        -- A failure that takes ALL the power is idle power unless asked otherwise. In
+        -- "dead" mode it is a real engine failure instead, so X-Plane's own model takes
+        -- over: the engine stops, the prop windmills, and the alternator and vacuum pump
+        -- it drives stop with it. The test is the reduction, not the card's name: a
+        -- "total" card, unless max_reduction caps it below 1.0 (which says the user
+        -- does not want the engine taken away entirely); and, equally, any card when
+        -- min_reduction has been raised to 1.0, since then every failure takes it all.
+        -- The throttle clamp keeps running either way; on a dead engine it is moot.
+        if state.total_mode == "dead" and (ev.reduction or 0) >= 0.999 then
+            local name = engfai_name(ev.engine)
+            local ok, err = pcall(set, name, FAILED_NOW)
+            if ok then
+                ev.dead = true
+                state.dead_engine = ev.engine
+                local read_ok, now = pcall(get, name)
+                logMsg(string.format(
+                    "Random Engine Failure: REAL engine failure on engine %d (%s set to %d, reads back %s).",
+                    ev.engine + 1, name, FAILED_NOW, read_ok and tostring(now) or "?"))
+            else
+                logMsg(string.format(
+                    "Random Engine Failure: could not set %s (%s) - flying it as an idle-power failure instead.",
+                    name, tostring(err)))
+            end
+        end
     end,
 
     -- Drive every engine each frame: the failed one clamped to its cap, the rest
@@ -88,6 +152,7 @@ M.SCENARIOS["engine_out"] = {
 
     clear = function(ev)
         THROTTLE_OVERRIDE = 0
+        M.release_dead()
     end,
 
     expected_actions = { "mixture", "prop", "throttle" },

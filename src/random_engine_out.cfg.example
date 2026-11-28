@@ -1,0 +1,185 @@
+# Random Engine Failure — optional per-flight config
+#
+# Copy this file next to the installed script and rename it to:
+#   random_engine_out.cfg
+# (i.e. <X-Plane>/Resources/plugins/FlyWithLua/Scripts/random_engine_out.cfg)
+#
+# The script reads it on load / "Reload all Lua scripts". Any missing key falls
+# back to the built-in default. Lines starting with # are comments.
+#
+# X-Plane does not pass command-line arguments to FlyWithLua, so this file is
+# how you control the script per session. An external launcher can rewrite it
+# before starting X-Plane (see tools/practice-launch.bat).
+
+# Master switch. false = fly a normal session with no engine failure.
+# Default: true
+enabled = true
+
+# Nominal length of a practice session, in minutes of FLYING time (the clock
+# only runs while airborne and unpaused). Failure timing is scaled to this, so
+# a 50-minute session spreads the same variety over twice the distance.
+# Default: 25
+session_minutes = 25
+
+# Fraction of flights that draw a "clean" card and get no failure at all. This
+# is the key that makes failures unpredictable: you can no longer assume one is
+# coming. Enforced by the deck, so over a full deck the rate is exact — not just
+# an average. Clamped to 0.0 - 0.8.
+# Default: 0.35
+clean_flight_chance = 0.35
+
+# Guaranteed quiet minutes of flight before any failure can fire. Acts as a
+# floor on the drawn time, so even an "early" card respects it. Measured from
+# liftoff, not from aircraft load.
+# Default: 0
+start_delay_minutes = 0
+
+# Backstop: the latest point in the flight a failure may fire, in minutes of
+# flying time. A "late" card in a 25-minute session can be scheduled for minute
+# 24 — which never arrives if your real airborne time is 18 minutes. Set this to
+# roughly your actual wheels-up time and late cards get pulled back to it
+# instead of hanging. 0 disables the backstop. start_delay_minutes still wins if
+# the two conflict.
+# Default: 0
+failure_deadline_minutes = 0
+
+# Anchor the clock at liftoff (true) or at arming (false). Set false only for
+# ground testing — with true, taxi and startup time never burn the window.
+# Default: true
+require_airborne = true
+
+# Throttle reduction applied to the failed engine, as a fraction (0.5 = -50%,
+# 1.0 = engine driven to idle). Severity is drawn from its own deck as
+# light / heavy / total, then clamped into this range — so widening the range
+# gives you more contrast between card types.
+# Defaults: 0.3 and 1.0
+min_reduction = 0.3
+max_reduction = 1.0
+
+# Show the countdown, drawn card and remaining deck in the settings window.
+# Useful when testing the script; ruins the surprise when practising.
+# Default: false
+debug_reveal = false
+
+# ---------------------------------------------------------------------------
+# Takeoff failures
+# ---------------------------------------------------------------------------
+# Two cards in the deck fire not at a point in the session but when you CLIMB
+# THROUGH a height after takeoff: takeoff_low (between takeoff_min_ft and
+# takeoff_split_ft) and takeoff_climb (between takeoff_split_ft and
+# takeoff_max_ft). Heights are above the ground you took off from. The exact
+# height is drawn per card, so you cannot know it.
+#
+# They are in the deck only while start_delay_minutes = 0 (quiet minutes promise
+# no failure right after liftoff) and takeoff_cards is not false. A takeoff card
+# is only ever dealt with the wheels on the ground; in the air it is skipped and
+# kept for later. It stays armed through a touch-and-go.
+#
+# false = no takeoff failures at all.
+# Default: true
+takeoff_cards = true
+
+# The window edges, in feet above ground. 20-150 is where a single lands straight
+# ahead and a twin has no time for anything but flying the airplane; 150-500 is
+# where a single's turn-back decision lives and a twin is critical until the gear
+# is up, the prop is feathered and it is at Vyse and climbing. Kept in order for
+# you: min 10-1000, max at least min + 20, split between them.
+# Defaults: 20 / 150 / 500
+takeoff_min_ft = 20
+takeoff_split_ft = 150
+takeoff_max_ft = 500
+
+# ---------------------------------------------------------------------------
+# Practice focus (also set from the "Practice focus..." button in the window)
+# ---------------------------------------------------------------------------
+# Which part of the flight the next failure is about. "any" is Surprise me: the
+# saved deck, exactly as it always was. The others deal PRACTICE cards at random
+# from a set of buckets, leaving the saved deck alone and holding nothing over:
+#   takeoff = takeoff_low + takeoff_climb + early    cruise = mid    arrival = late
+# Only the takeoff cards follow the aircraft (a climb through a height); early, mid
+# and late fire at a point in the session's flying time. The panel's choices last
+# for the session and are not saved; this key sets where the session starts.
+# Default: any
+practice_focus = any
+
+# Always fail this engine (1-based; "random" or 0 = either). On its own this does
+# not leave the deck. Ignored where the aircraft has no such engine.
+# Default: 0
+practice_engine = 0
+
+# Always this severity: light, heavy or total. "any" = the deck. A fixed severity
+# deals practice cards, like a focus does.
+# Default: any
+practice_severity = any
+
+# ---------------------------------------------------------------------------
+# How a "total" failure is made
+# ---------------------------------------------------------------------------
+# idle = the throttle of the failed engine is held at idle power. The engine keeps
+#        running, so it glides better than a dead engine and nothing it drives
+#        (alternator, vacuum pump) stops until you secure it yourself. The default,
+#        and what every flight so far has used.
+# dead = a REAL engine failure ("loss of power without smoke"): X-Plane stops the
+#        engine itself, the prop windmills, and the alternator and vacuum pump on
+#        that side stop with it, as they would in life. Feathering then matters.
+#        The engine stays dead until you click Clear Failure / Reset, and after that
+#        it is still stopped: restarting it is your job.
+# Applies to any failure that takes ALL the power: a "total" card (unless
+# max_reduction is below 1.0) or any card if min_reduction is raised to 1.0. Light
+# and heavy failures are always throttle failures. The panel can switch it in the
+# sim ("A total failure is:" under Practice focus...); this key sets the start.
+# Default: idle
+total_failure_mode = idle
+
+# ---------------------------------------------------------------------------
+# Flight recorder and debrief
+# ---------------------------------------------------------------------------
+
+# Record how you fly each failure (heading, speed, height, control inputs) and
+# measure it. false = the old behaviour: one history row at the moment of
+# failure, no numbers, no debrief graphs.
+# Default: true
+recorder = true
+
+# How long after the failure the recorder keeps measuring, in seconds. The window
+# ends early at touchdown, a crash, a new flight, or when you clear the failure.
+# Clamped to 20 - 600.
+# Default: 120
+grade_window_seconds = 120
+
+# The debrief marks your worst heading excursion [ok] or [MISS] against this
+# band (degrees either side of the heading you were on when the failure hit) and
+# draws it on the graph. The default is a PLACEHOLDER borrowed from typical
+# checkride tolerances - set the standard you are actually held to.
+# Clamped to 2 - 45.
+# Default: 10
+grade_hdg_band_deg = 10
+
+# The same for airspeed: the band drawn around Vyse (twins) or best glide
+# (singles). Aircraft that declare neither get no speed target and no score.
+# Clamped to 1 - 30.
+# Default: 5
+grade_ias_band_kt = 5
+
+# ---------------------------------------------------------------------------
+# Retired keys (ignored, logged as a warning if present):
+#   min_wait_minutes / max_wait_minutes
+# Timing is now driven by session_minutes plus the early/mid/late card deck.
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Your training record lives in random_engine_out.history.csv next to this
+# file: one row per dealt card (outcome fired / clean / expired / ap_flown). It is
+# never touched by deleting the deck state, and contains no spoilers. The raw
+# trace of the most recent recorded failure is random_engine_out.lasttrace.csv.
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# The deck's memory lives in random_engine_out.state next to this file.
+# Delete that file to reset the rotation (e.g. after changing
+# clean_flight_chance, or to start a fresh training block).
+#
+# That file also holds pending_bucket / pending_severity: a card that was armed
+# but never fired. It is re-armed on your next flight rather than spent, so
+# ending a flight early does not quietly consume a failure.
+# ---------------------------------------------------------------------------
